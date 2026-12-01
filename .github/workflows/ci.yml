@@ -7,7 +7,7 @@ on:
       - main
 
 jobs:
-  gate:
+  check:
     runs-on: ubuntu-latest
 
     steps:
@@ -29,5 +29,18 @@ jobs:
           sudo apt-get update && sudo apt-get install -y shellcheck
           pip install -r requirements.txt ruff==0.16.8
 
-      - name: Run gate
-        run: bash scripts/gate.sh
+      - name: Ruff
+        run: ruff check .
+
+      - name: Shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 -r shellcheck
+
+      - name: Client build
+        working-directory: client
+        run: |
+          npm ci
+          npm run build
+
+      # python3 -m puts the repo root on sys.path for `import engine`.
+      - name: Pytest
+        run: python3 -m pytest -q

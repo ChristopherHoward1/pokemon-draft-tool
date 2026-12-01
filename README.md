@@ -238,16 +238,11 @@ data/
   pokebilities_pokemon.json
 sprites/                # Pokémon sprites and thumbs/ (generated, gitignored)
 scripts/                # data pipeline (scrape → normalize → build pool → fetch sprites → thumbnails)
-                        # + harness scripts (gate.sh, release.sh, worktree.sh, …)
 exports/                # timestamped JSON exports written by Mode A
 sessions/               # saved multiplayer drafts written by ./host.sh (gitignored)
 host.sh                 # host a live draft: build, serve, cloudflared share link
 dev.sh                  # local multiplayer dev: backend + Vite
 ```
-
-Development runs through an agentic loop (plan → implement → review → release →
-retro): `CLAUDE.md` and `AGENTS.md` describe it, `PLAN.md` tracks the work, and each
-change's plan and reviews live in `work/<slug>/`.
 
 The engine is the single source of truth for draft rules; both modes wrap it and
 neither changes it.
@@ -258,11 +253,13 @@ neither changes it.
 
 ```
 python3 -m pytest -q   # engine, server and pipeline tests
-scripts/gate.sh        # what every change must pass: ruff, shellcheck, client build, pytest
 ```
 
 Use `python3 -m pytest`, not bare `pytest`: the `-m` form puts the repo root on
 `sys.path`.
+
+CI (`.github/workflows/ci.yml`) runs ruff, shellcheck, the client build and pytest
+on every PR.
 
 The frontend has no unit tests. The `drive-multiplayer-draft` project skill drives a
 real browser through a lobby → draft → pick flow.
