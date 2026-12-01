@@ -274,6 +274,11 @@ def build_pool(fmt: str) -> list[dict]:
     nfe_set = fetch_ps_nfe_set()
     if cfg["species"] == "ps_natdex":
         species = {NATDEX_SLUG_OVERRIDES.get(s, s) for s in get_natdex_species()}
+        if not species:
+            log.error("[%s] NatDex species list is empty — aborting", fmt)
+            return []
+    elif cfg["species"] != "sv":
+        raise ValueError(f"Unknown species source: {cfg['species']}")
     log.info("[%s] Fetching full PokéAPI pokemon name list...", fmt)
     all_slugs = get_all_pokemon_slugs()
     corpus = set(all_slugs)

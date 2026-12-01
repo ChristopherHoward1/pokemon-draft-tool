@@ -282,12 +282,25 @@ def test_natdex_bans_ranked_megas_and_summary(caplog):
     assert by_name["necrozma"] == "Unranked"
     assert by_name["tauros-paldea-combat-breed"] == "Unranked"
     assert by_name["lycanroc-midday"] == "C"
-    assert not {"necrozma-dusk", "deoxys", "keldeo-ordinary", "urshifu-single-strike"} & by_name.keys()
+    assert not {"necrozma-dusk", "deoxys", "keldeo", "keldeo-ordinary", "urshifu", "urshifu-single-strike"} & by_name.keys()
     summary = next(r.message for r in caplog.records if "Summary:" in r.message)
     counts = {k.strip(): int(v) for k, v in re.findall(r"([a-z ]+)=(\d+)", summary)}
     assert counts["fallback duplicates skipped"] == 1
     assert counts["ranked appended"] + counts["unranked appended"] + counts["fallback duplicates skipped"] + counts["fetch failures"] == counts["ranked legal"] + counts["unranked legal"]
     assert counts["total"] == len(pool)
+
+
+def test_natdex_empty_species_aborts(caplog):
+    with (
+        patch("build_pool.scrape_vr_thread", return_value=[VREntry("Mega Metagross", "B")]),
+        patch("build_pool.fetch_ps_nfe_set", return_value=set()),
+        patch("build_pool.get_natdex_species", return_value=set()),
+        patch("build_pool.get_all_pokemon_slugs") as get_slugs,
+        caplog.at_level(logging.ERROR, logger="build_pool"),
+    ):
+        assert m.build_pool("natdex_aaa") == []
+    get_slugs.assert_not_called()
+    assert "NatDex species list is empty" in caplog.text
 
 
 # ---------------------------------------------------------------------------
