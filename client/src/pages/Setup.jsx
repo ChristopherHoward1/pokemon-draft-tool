@@ -93,7 +93,7 @@ export default function Setup() {
 
       <form onSubmit={submit} className="flex flex-col gap-6 rounded-2xl border border-border bg-surface p-6">
         <Field label="Format">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {FORMATS.map((f) => (
               <button
                 key={f.key}

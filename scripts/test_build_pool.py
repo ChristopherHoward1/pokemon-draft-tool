@@ -7,11 +7,13 @@ Run with: python -m pytest scripts/test_build_pool.py -v
 
 import json
 import logging
+import re
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 import build_pool as m
+from normalize_names import _basic_slug
 from scrape_smogon import VREntry
 
 # ---------------------------------------------------------------------------
@@ -243,6 +245,49 @@ def test_build_pool_empty_vr_returns_empty(caplog):
 def test_build_pool_pokebilities_format():
     pool = _run_build_pool("pokebilities")
     assert all(e["format"] == "pokebilities" for e in pool)
+
+
+def test_natdex_bans_ranked_megas_and_summary(caplog):
+    candidates = {
+        "metagross", "gengar", "deoxys", "keldeo", "urshifu", "necrozma",
+        "tauros-paldea-combat", "lycanroc", "blissey",
+    }
+    corpus = [
+        "metagross-mega", "necrozma-dusk", "necrozma-dawn", "metagross", "gengar", "deoxys",
+        "keldeo-ordinary", "urshifu-single-strike", "necrozma",
+        "tauros-paldea-combat-breed", "lycanroc-midday", "blissey",
+    ] + [_basic_slug(name) for name in m.FORMAT_CONFIG["natdex_aaa"]["banned"]]
+    entries = [
+        VREntry("Mega Metagross", "B"),
+        VREntry("Necrozma-Dusk-Mane", "A"),
+        VREntry("Lycanroc-Midday", "C"),
+    ]
+    def fetch(slug):
+        if slug == "lycanroc":
+            return _poke_data("lycanroc-midday")
+        return _poke_data(slug) if slug in corpus else None
+    with (
+        patch("build_pool.scrape_vr_thread", return_value=entries),
+        patch("build_pool.get_natdex_species", return_value=candidates),
+        patch("build_pool.fetch_ps_nfe_set", return_value=set()),
+        patch("build_pool.get_all_pokemon_slugs", return_value=corpus),
+        patch("build_pool.fetch_pokemon", side_effect=fetch),
+        caplog.at_level(logging.INFO, logger="build_pool"),
+    ):
+        pool = m.build_pool("natdex_aaa")
+    by_name = {e["name"]: e["vr_tier"] for e in pool}
+    assert by_name["metagross-mega"] == "B"
+    assert by_name["metagross"] == "Unranked"
+    assert by_name["gengar"] == "Unranked"
+    assert by_name["necrozma"] == "Unranked"
+    assert by_name["tauros-paldea-combat-breed"] == "Unranked"
+    assert by_name["lycanroc-midday"] == "C"
+    assert not {"necrozma-dusk", "deoxys", "keldeo-ordinary", "urshifu-single-strike"} & by_name.keys()
+    summary = next(r.message for r in caplog.records if "Summary:" in r.message)
+    counts = {k.strip(): int(v) for k, v in re.findall(r"([a-z ]+)=(\d+)", summary)}
+    assert counts["fallback duplicates skipped"] == 1
+    assert counts["ranked appended"] + counts["unranked appended"] + counts["fallback duplicates skipped"] + counts["fetch failures"] == counts["ranked legal"] + counts["unranked legal"]
+    assert counts["total"] == len(pool)
 
 
 # ---------------------------------------------------------------------------

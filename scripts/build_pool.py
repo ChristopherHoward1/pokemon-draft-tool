@@ -4,6 +4,7 @@ Build the legal Pokémon pool for each draft format and emit JSON.
 Usage:
     python scripts/build_pool.py aaa
     python scripts/build_pool.py pokebilities
+    python scripts/build_pool.py natdex_aaa
     python scripts/build_pool.py all
 
 Reads from:
@@ -22,8 +23,13 @@ from pathlib import Path
 import requests
 
 # Scripts directory is on sys.path when run as:  python scripts/build_pool.py
-from fetch_ps_nfe import EVIOLITE_EXCEPTIONS, fetch_ps_nfe_set, is_fully_evolved_ps
-from normalize_names import resolve
+from fetch_ps_nfe import (
+    EVIOLITE_EXCEPTIONS,
+    fetch_ps_nfe_set,
+    get_natdex_species,
+    is_fully_evolved_ps,
+)
+from normalize_names import _basic_slug, resolve
 from scrape_smogon import (
     scrape_ban_dex,
     scrape_ban_spoiler,
@@ -48,6 +54,7 @@ RAW_DIR = DATA_DIR / "raw"
 
 FORMAT_CONFIG = {
     "aaa": {
+        "species": "sv",
         "vr_url": "https://www.smogon.com/forums/threads/aaa-viability-rankings.3770027/",
         "vr_kwargs": {"post_id": "post-9390607"},
         "ban_fn": "dex",
@@ -55,12 +62,46 @@ FORMAT_CONFIG = {
         "ban_kwargs": {},
     },
     "pokebilities": {
+        "species": "sv",
         "vr_url": "https://www.smogon.com/forums/threads/sv-pokebilities-aaa.3751848/",
         "vr_kwargs": {"post_index": 3},
         "ban_fn": "spoiler",
         "ban_url": "https://www.smogon.com/forums/threads/sv-pokebilities-aaa.3751848/",
         "ban_kwargs": {"post_index": 0, "spoiler_label": "Banned Pokemon"},
     },
+    "natdex_aaa": {
+        "species": "ps_natdex",
+        "vr_url": "https://www.smogon.com/forums/threads/national-dex-almost-any-ability.3726510/",
+        "vr_kwargs": {"post_index": 2},
+        "ban_fn": "static",
+        # Pokémon entries of "[Gen 9] National Dex AAA" banlist in https://github.com/smogon/pokemon-showdown/blob/master/config/formats.ts (master 52ccb7aed14c, read 2026-12-01). Abilities/items/moves omitted.
+        "banned": [
+            "Annihilape", "Arceus", "Archeops", "Baxcalibur", "Bisharp", "Blacephalon",
+            "Blastoise-Mega", "Blaziken-Mega", "Calyrex-Ice", "Calyrex-Shadow",
+            "Ceruledge", "Darkrai", "Deoxys-Attack", "Deoxys-Normal", "Dialga",
+            "Dialga-Origin", "Dracovish", "Dragapult", "Enamorus-Incarnate",
+            "Eternatus", "Flutter Mane", "Genesect", "Gengar-Mega", "Giratina",
+            "Giratina-Origin", "Gouging Fire", "Groudon", "Ho-Oh", "Hoopa-Unbound",
+            "Iron Bundle", "Iron Valiant", "Kangaskhan-Mega", "Kartana", "Keldeo",
+            "Kingambit", "Koraidon", "Kyogre", "Kyurem", "Kyurem-Black",
+            "Kyurem-White", "Lucario-Mega", "Lugia", "Lunala", "Magearna",
+            "Marshadow", "Melmetal", "Mewtwo", "Miraidon", "Naganadel",
+            "Necrozma-Dawn-Wings", "Necrozma-Dusk-Mane", "Noivern", "Palkia",
+            "Palkia-Origin", "Pheromosa", "Rayquaza", "Regigigas", "Reshiram",
+            "Salamence-Mega", "Shaymin-Sky", "Shedinja", "Slaking", "Sneasler",
+            "Solgaleo", "Spectrier", "Urshifu", "Urshifu-Rapid-Strike", "Weavile",
+            "Xerneas", "Xurkitree", "Yveltal", "Zacian", "Zacian-Crowned",
+            "Zekrom", "Zygarde-50%",
+        ],
+    },
+}
+
+NATDEX_BASE_FORMES = {"deoxys-normal": "deoxys", "enamorus-incarnate": "enamorus", "zygarde-50": "zygarde"}
+NATDEX_SLUG_OVERRIDES = {
+    "tauros-paldea-combat": "tauros-paldea-combat-breed",
+    "tauros-paldea-blaze": "tauros-paldea-blaze-breed",
+    "tauros-paldea-aqua": "tauros-paldea-aqua-breed",
+    "darmanitan-galar": "darmanitan-galar-standard",
 }
 
 # SV regional dexes — union gives all obtainable species.
@@ -220,14 +261,19 @@ def build_pool(fmt: str) -> list[dict]:
     log.info("[%s] Loading ban list...", fmt)
     if cfg["ban_fn"] == "dex":
         raw_banned = scrape_ban_dex(cfg["ban_url"], fmt)
-    else:
+    elif cfg["ban_fn"] == "spoiler":
         raw_banned = scrape_ban_spoiler(cfg["ban_url"], fmt, **cfg["ban_kwargs"])
+    else:
+        raw_banned = cfg["banned"]
 
-    # --- 3. Fetch SV species + PS NFE data + full PokéAPI name list ---
-    log.info("[%s] Fetching SV species list...", fmt)
-    sv_species = get_sv_species()
+    # --- 3. Fetch species + PS NFE data + full PokéAPI name list ---
+    if cfg["species"] == "sv":
+        log.info("[%s] Fetching SV species list...", fmt)
+        species = get_sv_species()
     log.info("[%s] Loading PS NFE data...", fmt)
     nfe_set = fetch_ps_nfe_set()
+    if cfg["species"] == "ps_natdex":
+        species = {NATDEX_SLUG_OVERRIDES.get(s, s) for s in get_natdex_species()}
     log.info("[%s] Fetching full PokéAPI pokemon name list...", fmt)
     all_slugs = get_all_pokemon_slugs()
     corpus = set(all_slugs)
@@ -249,18 +295,25 @@ def build_pool(fmt: str) -> list[dict]:
     # --- 5. Resolve ban names → api slugs ---
     log.info("[%s] Resolving ban list (%d names)...", fmt, len(raw_banned))
     banned_slugs: set[str] = set()
-    for name in raw_banned:
-        slug = resolve(name, corpus)
-        if slug:
-            banned_slugs.add(slug)
-            # If a form was resolved (e.g. "keldeo-ordinary"), also mark the
-            # base species slug as banned so it's excluded from the unranked pool
-            # (the regional dex uses species names like "keldeo", not form names).
-            base = slug.split("-")[0]
-            if base != slug and base in sv_species:
-                banned_slugs.add(base)
-        else:
-            log.warning("[%s] Unresolved ban name: %r — not excluded", fmt, name)
+    if cfg["species"] == "ps_natdex":
+        for name in raw_banned:
+            banned_slugs.add(NATDEX_BASE_FORMES.get(_basic_slug(name), _basic_slug(name)))
+            resolved = resolve(name, corpus)
+            if resolved:
+                banned_slugs.add(resolved)
+    else:
+        for name in raw_banned:
+            slug = resolve(name, corpus)
+            if slug:
+                banned_slugs.add(slug)
+                # If a form was resolved (e.g. "keldeo-ordinary"), also mark the
+                # base species slug as banned so it's excluded from the unranked pool
+                # (the regional dex uses species names like "keldeo", not form names).
+                base = slug.split("-")[0]
+                if base != slug and base in species:
+                    banned_slugs.add(base)
+            else:
+                log.warning("[%s] Unresolved ban name: %r — not excluded", fmt, name)
 
     # --- 6. Determine the full legal pool ---
     def _passes_evo_filter(slug: str) -> bool:
@@ -270,8 +323,8 @@ def build_pool(fmt: str) -> list[dict]:
     ranked_unbanned = {s: t for s, t in ranked.items() if s not in banned_slugs}
     legal_ranked = {s: t for s, t in ranked_unbanned.items() if _passes_evo_filter(s)}
 
-    # SV species that are unranked, not banned, and pass the evolution filter.
-    unranked_candidates = [sp for sp in sv_species if sp not in banned_slugs and sp not in ranked]
+    # Species that are unranked, not banned, and pass the evolution filter.
+    unranked_candidates = [sp for sp in species if sp not in banned_slugs and sp not in ranked]
     legal_unranked_species = [sp for sp in unranked_candidates if _passes_evo_filter(sp)]
 
     n_passed = len(legal_ranked) + len(legal_unranked_species)
@@ -295,6 +348,7 @@ def build_pool(fmt: str) -> list[dict]:
     # --- 7. Fetch PokéAPI data for each entry ---
     pool: list[dict] = []
     errors: list[str] = []
+    duplicates_skipped = 0
 
     log.info("[%s] Fetching ranked Pokémon data (%d)...", fmt, len(legal_ranked))
     covered_api_slugs: set[str] = set()
@@ -307,18 +361,19 @@ def build_pool(fmt: str) -> list[dict]:
             errors.append(slug)
 
     log.info("[%s] Fetching unranked species data (%d)...", fmt, len(legal_unranked_species))
-    for species in sorted(legal_unranked_species):
-        data = fetch_pokemon(species)
+    for candidate in sorted(legal_unranked_species):
+        data = fetch_pokemon(candidate)
         if data:
             if data["name"] in covered_api_slugs:
                 # Species fallback resolved to a slug already in the ranked pool
                 # (e.g. "toxtricity" → "toxtricity-amped" which is already ranked C+)
-                log.debug("Skipping unranked %r: already in pool as %r", species, data["name"])
+                log.debug("Skipping unranked %r: already in pool as %r", candidate, data["name"])
+                duplicates_skipped += 1
                 continue
             pool.append(pokemon_to_entry(data, "Unranked", fmt))
             covered_api_slugs.add(data["name"])
         else:
-            errors.append(species)
+            errors.append(candidate)
 
     if errors:
         log.warning(
@@ -327,6 +382,17 @@ def build_pool(fmt: str) -> list[dict]:
         )
 
     pool.sort(key=lambda e: (e["vr_tier"], e["name"]))
+    ranked_appended = sum(e["vr_tier"] != "Unranked" for e in pool)
+    unranked_appended = len(pool) - ranked_appended
+    log.info(
+        "[%s] Summary: candidates=%d banned=%d ranked parsed=%d ranked unresolved=%d "
+        "ranked legal=%d unranked legal=%d ranked appended=%d unranked appended=%d "
+        "fallback duplicates skipped=%d fetch failures=%d total=%d",
+        fmt, len(species), len(raw_banned), len(vr_entries),
+        len(vr_entries) - len(vr_name_to_slug), len(legal_ranked),
+        len(legal_unranked_species), ranked_appended, unranked_appended,
+        duplicates_skipped, len(errors), len(pool),
+    )
     log.info("[%s] Pool complete: %d Pokémon", fmt, len(pool))
     return pool
 
@@ -347,8 +413,8 @@ def emit_json(pool: list[dict], fmt: str) -> Path:
 # ---------------------------------------------------------------------------
 
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in ("aaa", "pokebilities", "all"):
-        print("Usage: python scripts/build_pool.py [aaa|pokebilities|all]")
+    if len(sys.argv) < 2 or sys.argv[1] not in (*FORMAT_CONFIG, "all"):
+        print("Usage: python scripts/build_pool.py [aaa|pokebilities|natdex_aaa|all]")
         sys.exit(1)
 
     formats = list(FORMAT_CONFIG.keys()) if sys.argv[1] == "all" else [sys.argv[1]]

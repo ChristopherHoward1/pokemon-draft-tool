@@ -26,4 +26,5 @@ export const TIER_ORDER = [
 export const FORMATS = [
   { key: "aaa", label: "AAA" },
   { key: "pokebilities", label: "Pokébilities" },
+  { key: "natdex_aaa", label: "NatDex AAA" },
 ];

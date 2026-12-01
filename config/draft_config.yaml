@@ -21,3 +21,4 @@ tier_costs:
 formats:
   aaa: data/aaa_pokemon.json
   pokebilities: data/pokebilities_pokemon.json
+  natdex_aaa: data/natdex_aaa_pokemon.json

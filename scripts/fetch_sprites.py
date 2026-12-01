@@ -31,6 +31,7 @@ SPRITES_DIR = REPO_ROOT / "sprites"
 POOL_FILES = [
     DATA_DIR / "aaa_pokemon.json",
     DATA_DIR / "pokebilities_pokemon.json",
+    DATA_DIR / "natdex_aaa_pokemon.json",
 ]
 
 ARTWORK_URL = (

@@ -211,3 +211,21 @@ def test_eviolite_exceptions_contents():
     assert "porygon2" in m.EVIOLITE_EXCEPTIONS
     assert "vigoroth" in m.EVIOLITE_EXCEPTIONS
     assert "gligar" in m.EVIOLITE_EXCEPTIONS
+
+
+def test_natdex_candidates_filters_forms_and_legality():
+    entries = {
+        "base": {"num": 1, "name": "Venusaur"},
+        "past": {"num": 2, "name": "Ninetales", "isNonstandard": "Past"},
+        "alola": {"num": 3, "name": "Ninetales-Alola", "forme": "Alola"},
+        "eviolite": {"num": 4, "name": "Chansey", "evos": ["Blissey"]},
+        "cap": {"num": -1, "name": "Fake CAP"},
+        "future": {"num": 5, "name": "Futuremon", "isNonstandard": "Future"},
+        "battle": {"num": 6, "name": "Battlemon", "battleOnly": "Other"},
+        "nfe": {"num": 7, "name": "Haunter", "evos": ["Gengar"]},
+        "mega": {"num": 8, "name": "Venusaur-Mega", "forme": "Mega"},
+        "other": {"num": 9, "name": "Shaymin-Sky", "forme": "Sky"},
+        "pikachu": {"num": 25, "name": "Pikachu-Original", "forme": "Original Cap"},
+        "pikachu_alola": {"num": 25, "name": "Pikachu-Alola", "forme": "Alola"},
+    }
+    assert m.natdex_candidates(entries) == {"venusaur", "ninetales", "ninetales-alola", "chansey"}
