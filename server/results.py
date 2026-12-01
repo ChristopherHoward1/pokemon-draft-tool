@@ -6,7 +6,7 @@ from io import StringIO
 from engine.draft_state import DraftState
 from server.session_manager import NotReady, Session
 
-_LABELS = {"aaa": "AAA", "pokebilities": "Pokébilities"}
+_LABELS = {"aaa": "AAA", "pokebilities": "Pokébilities", "natdex_aaa": "NatDex AAA"}
 _DISCORD_ESCAPES = str.maketrans({char: f"\\{char}" for char in "*_~`|\\@"})
 
 

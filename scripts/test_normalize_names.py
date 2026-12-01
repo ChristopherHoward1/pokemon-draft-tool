@@ -74,6 +74,14 @@ def test_normalize_no_exception_passthrough():
     assert m.normalize("Ho-Oh") == "ho-oh"
 
 
+@pytest.mark.parametrize("name,expected", [
+    ("Mega Metagross", "metagross-mega"),
+    ("Mega Charizard X", "charizard-mega-x"),
+])
+def test_normalize_megas(name, expected):
+    assert m.normalize(name) == expected
+
+
 # ---------------------------------------------------------------------------
 # fuzzy_match
 # ---------------------------------------------------------------------------

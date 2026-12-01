@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 import requests
+from normalize_names import _basic_slug
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +42,30 @@ EVIOLITE_EXCEPTIONS: frozenset[str] = frozenset({
 # Populated by fetch_ps_nfe_set(); used by is_fully_evolved_ps() to distinguish
 # "fully evolved" from "not in PS dex at all" (miss detection).
 _PS_ALL_SLUGS: set[str] = set()
+_PS_POKEDEX: dict = {}
+
+
+def natdex_candidates(data: dict) -> set[str]:
+    """Fully evolved NatDex base species and regional formes from the PS dex."""
+    candidates = set()
+    for entry in data.values():
+        name = entry.get("name", "")
+        forme = entry.get("forme")
+        if (entry.get("num", 0) <= 0
+                or entry.get("isNonstandard") not in (None, "Past")
+                or entry.get("battleOnly")
+                or (entry.get("evos") and _basic_slug(name) not in EVIOLITE_EXCEPTIONS)
+                or (forme and forme not in ("Alola", "Galar", "Hisui")
+                    and not forme.startswith("Paldea"))
+                or name.startswith("Pikachu-") and (forme == "Alola" or "Cap" in (forme or ""))):
+            continue
+        candidates.add(_basic_slug(name))
+    return candidates
+
+
+def get_natdex_species() -> set[str]:
+    """Select candidates from the PS pokedex loaded by fetch_ps_nfe_set."""
+    return natdex_candidates(_PS_POKEDEX)
 
 
 def _api_slug_to_ps_slug(api_slug: str) -> str:
@@ -61,7 +86,8 @@ def fetch_ps_nfe_set() -> set[str]:
     the ``evos`` field, and caches the parsed dex to
     data/pokemon_cache/ps_pokedex.json for up to 7 days.
     """
-    global _PS_ALL_SLUGS
+    global _PS_ALL_SLUGS, _PS_POKEDEX
+    _PS_POKEDEX = {}
 
     if _CACHE_FILE.exists():
         age_days = (time.time() - _CACHE_FILE.stat().st_mtime) / 86400
@@ -69,6 +95,7 @@ def fetch_ps_nfe_set() -> set[str]:
             try:
                 data: dict = json.loads(_CACHE_FILE.read_text(encoding="utf-8"))
                 _PS_ALL_SLUGS = set(data.keys())
+                _PS_POKEDEX = data
                 nfe_set = _nfe_slugs(data)
                 log.info("PS pokedex loaded from cache (%d NFE entries)", len(nfe_set))
                 return nfe_set
@@ -97,6 +124,7 @@ def fetch_ps_nfe_set() -> set[str]:
     _CACHE_FILE.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
     _PS_ALL_SLUGS = set(data.keys())
+    _PS_POKEDEX = data
     nfe_set = _nfe_slugs(data)
     log.info("PS pokedex fetched and cached: %d entries, %d NFE", len(data), len(nfe_set))
     return nfe_set

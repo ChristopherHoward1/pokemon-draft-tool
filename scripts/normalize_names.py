@@ -123,6 +123,9 @@ def normalize(name: str) -> str:
     If the slug is in KNOWN_EXCEPTIONS the corrected value is returned.
     """
     slug = _basic_slug(name)
+    mega = re.fullmatch(r"mega (.+?)( [xy])?", name.strip(), flags=re.IGNORECASE)
+    if mega:
+        return _basic_slug(f"{mega.group(1)}-mega{mega.group(2) or ''}")
     corrected = KNOWN_EXCEPTIONS.get(slug)
     if corrected:
         log.debug("normalize: %r → %r (via exception)", name, corrected)

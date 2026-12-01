@@ -7,7 +7,9 @@ Run with: python -m pytest scripts/test_scrape_smogon.py -v
 """
 
 import json
+import shutil
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -308,6 +310,22 @@ def test_ban_dex_no_settings_no_crash():
 REAL_POKE_VR = Path("data/raw/pokebilities_raw.html")
 REAL_AAA_VR = Path("data/raw/aaa_raw.html")
 REAL_AAA_BANS = Path("data/raw/aaa_banlist_dex.html")
+
+
+def test_natdex_aaa_vr_fixture(tmp_path, monkeypatch):
+    fixture = Path(__file__).parent / "fixtures" / "natdex_aaa_vr_post.html"
+    shutil.copyfile(fixture, tmp_path / "natdex_aaa_vr.html")
+    monkeypatch.setattr(m, "RAW_DIR", tmp_path)
+    entries = m.scrape_vr_thread("http://unused", "natdex_aaa", post_index=2)
+    assert len(entries) == 64
+    assert Counter(e.vr_tier for e in entries) == {
+        "S": 1, "A+": 4, "A": 9, "A-": 7,
+        "B+": 9, "B": 10, "B-": 11, "C": 13,
+    }
+    tiers = {e.name: e.vr_tier for e in entries}
+    assert tiers["Dragonite"] == "S"
+    assert tiers["Mega Metagross"] == "B"
+    assert tiers["Landorus-I"] == "C"
 
 
 @pytest.mark.skipif(not REAL_POKE_VR.exists(), reason="cached HTML not present")

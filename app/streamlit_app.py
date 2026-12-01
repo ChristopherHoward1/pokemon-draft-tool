@@ -14,7 +14,7 @@ from engine.pool import TIER_GROUPS, DraftPool
 
 _REPO_ROOT = Path(__file__).parent.parent
 
-_FORMAT_KEYS = {"AAA": "aaa", "Pokébilities": "pokebilities"}
+_FORMAT_KEYS = {"AAA": "aaa", "Pokébilities": "pokebilities", "NatDex AAA": "natdex_aaa"}
 
 # Canonical tier order (most expensive first)
 _TIER_ORDER = ["S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "D", "Unranked"]

@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Format = Literal["aaa", "pokebilities"]
+Format = Literal["aaa", "pokebilities", "natdex_aaa"]
 PoolMode = Literal["random", "vr_weighted", "stratified"]
 DraftOrder = Literal["snake", "linear"]
 
